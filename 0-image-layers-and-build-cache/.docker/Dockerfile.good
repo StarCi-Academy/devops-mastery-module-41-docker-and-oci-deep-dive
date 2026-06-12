@@ -1,0 +1,10 @@
+# Best practice: copy the dependency manifest first, install, then copy source.
+# The npm install layer only depends on package*.json, so a code change keeps
+# the dependency layer cache-hit and only rebuilds the trailing COPY . . layer.
+FROM node:20-alpine
+WORKDIR /app
+COPY package*.json ./
+RUN npm install
+COPY . .
+EXPOSE 3000
+CMD ["node", "index.js"]

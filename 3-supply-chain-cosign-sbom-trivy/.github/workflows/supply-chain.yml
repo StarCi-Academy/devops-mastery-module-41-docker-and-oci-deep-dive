@@ -1,0 +1,51 @@
+name: Supply chain CI
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write       # MANDATORY for cosign keyless OIDC — lets cosign request Fulcio cert
+  packages: write       # Push image to GHCR
+
+jobs:
+  build-sign-attest:
+    runs-on: ubuntu-latest
+    steps:
+      # Checkout source so Docker build context is available.
+      - uses: actions/checkout@v4
+
+      # Set up buildx for multi-platform builds (used in production workflows).
+      - uses: docker/setup-buildx-action@v3
+
+      # Install cosign CLI — resolves latest stable version automatically.
+      - uses: sigstore/cosign-installer@v3
+
+      # Anchore SBOM action: generates sbom.spdx.json bound to the built image digest.
+      - uses: anchore/sbom-action@v0
+        with:
+          image: ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
+          format: spdx-json
+
+      - run: |
+          # Build and push image to GHCR; --push directly targets the registry.
+          docker buildx build --push \
+            -t ghcr.io/${{ github.repository }}:sha-${{ github.sha }} \
+            3-supply-chain-cosign-sbom-trivy/
+
+          # Sign image with cosign keyless — OIDC token injected automatically by GHA.
+          # --yes skips the interactive confirm prompt required in non-TTY environments.
+          cosign sign --yes ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
+
+          # Attach SBOM as a signed DSSE attestation bound to the image digest.
+          cosign attest --yes \
+            --predicate sbom.spdx.json \
+            --type spdxjson \
+            ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
+
+      # Trivy scan: fail CI (exit-code 1) when HIGH or CRITICAL CVEs appear.
+      - uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: "ghcr.io/${{ github.repository }}:sha-${{ github.sha }}"
+          severity: "HIGH,CRITICAL"
+          exit-code: "1"

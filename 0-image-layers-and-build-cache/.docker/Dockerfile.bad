@@ -1,0 +1,9 @@
+# Anti-pattern: COPY . . sits BEFORE npm install.
+# Every source change invalidates the COPY layer, which cascades and
+# forces npm install to rerun on every build.
+FROM node:20-alpine
+WORKDIR /app
+COPY . .
+RUN npm install
+EXPOSE 3000
+CMD ["node", "index.js"]

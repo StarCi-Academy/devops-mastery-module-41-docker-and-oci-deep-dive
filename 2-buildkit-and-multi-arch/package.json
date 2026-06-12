@@ -1,0 +1,12 @@
+{
+  "name": "demo-app",
+  "version": "1.0.0",
+  "description": "Sample Node app with bcrypt (native addon) to demonstrate BuildKit cache mounts, secret mounts, and multi-arch cross-compilation.",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "bcrypt": "5.1.1"
+  }
+}

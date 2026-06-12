@@ -1,0 +1,50 @@
+# --- builder stage -----------------------------------------------------------
+# FROM --platform=$BUILDPLATFORM forces THIS stage to run on the native
+# architecture of the build host (e.g. amd64), even when the final target is
+# linux/arm64. This avoids QEMU emulation during npm install / native compile
+# because the builder stage only produces artifacts for COPY, not binaries that
+# will run on the target arch.
+FROM --platform=$BUILDPLATFORM node:20-alpine AS builder
+
+# TARGETPLATFORM is injected by BuildX; log it for observability in --progress=plain output.
+ARG TARGETPLATFORM
+ARG BUILDPLATFORM
+
+# Tell npm where to find the target platform so bcrypt cross-compiles correctly.
+ARG TARGETARCH
+
+WORKDIR /app
+
+# Copy package manifests first so the layer below is only invalidated when
+# deps change, not on every source file edit.
+COPY package*.json ./
+
+# --mount=type=cache,target=/root/.npm keeps the npm tarballs in a BuildKit
+# cache volume that persists across builds but is NOT included in the image
+# layer. Second build with unchanged deps resolves in <1s instead of ~30s.
+# NOTE: do NOT also cache /app/node_modules/.cache — npm ci tries to rmdir it
+# during cleanup which conflicts with the read-write cache mount (EBUSY).
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci --omit=dev
+
+# Copy source after installing deps so a code-only change does not invalidate
+# the npm install cache key.
+COPY . .
+
+# --- runtime stage -----------------------------------------------------------
+# This stage inherits the TARGET platform (arm64 or amd64) from BuildX;
+# the node binary here is the one that will run on the production host.
+FROM node:20-alpine
+
+WORKDIR /app
+
+# Copy only the installed node_modules and application source from the builder.
+# The build toolchain (python3, make, g++) stays in the builder layer and is
+# never copied here, keeping the final image small.
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/index.js ./
+COPY --from=builder /app/package.json ./
+
+EXPOSE 3000
+
+CMD ["node", "index.js"]

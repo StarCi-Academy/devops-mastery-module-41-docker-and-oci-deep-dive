@@ -1,0 +1,28 @@
+# ClusterImagePolicy for cosign policy-controller.
+# Rejects any pod referencing ghcr.io/starci-academy/* unless the image is
+# signed by a GitHub Actions workflow on branch main.
+#
+# Install policy-controller first:
+#   helm repo add sigstore https://sigstore.github.io/helm-charts
+#   helm install policy-controller sigstore/policy-controller -n cosign-system --create-namespace
+apiVersion: policy.sigstore.dev/v1beta1
+kind: ClusterImagePolicy
+metadata:
+  name: starci-signed-images-only
+spec:
+  images:
+    # Glob: enforce policy for all images under the starci-academy org on GHCR.
+    - glob: "ghcr.io/starci-academy/*"
+  authorities:
+    - keyless:
+        # Fulcio public CA — issues ephemeral certs for OIDC-backed signers.
+        url: https://fulcio.sigstore.dev
+        identities:
+          # Accept only certs whose issuer = GitHub Actions OIDC endpoint
+          # AND subject matches a workflow on the main branch of any starci-academy repo.
+          # WHY subjectRegExp: prevents forged signatures from unrelated workflows.
+          - issuer: https://token.actions.githubusercontent.com
+            subjectRegExp: "^https://github.com/starci-academy/.+/\\.github/workflows/.+@refs/heads/main$"
+      ctlog:
+        # Rekor public transparency log — every signature must have a recorded entry.
+        url: https://rekor.sigstore.dev

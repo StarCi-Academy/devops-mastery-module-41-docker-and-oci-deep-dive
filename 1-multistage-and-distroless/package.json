@@ -1,0 +1,12 @@
+{
+  "name": "demo-app",
+  "version": "1.0.0",
+  "description": "Sample Node app with a native dependency (bcrypt) to demonstrate multi-stage and distroless builds.",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "bcrypt": "5.1.1"
+  }
+}
